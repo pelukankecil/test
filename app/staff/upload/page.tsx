@@ -3,64 +3,114 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
-import { Loader2, Upload } from "lucide-react";
+import { Loader2, Upload, CheckCircle, XCircle } from "lucide-react";
 
+// --- Tipe Data untuk File Lokal dan Respons Server ---
 interface FileItem {
   file: File;
-  progress: number;
-  uploading: boolean;
+  status: 'pending' | 'uploading' | 'success' | 'error';
+  reason?: string; // Alasan jika gagal
+}
+
+interface UploadedFile {
+  id: number;
+  title: string;
+  filename: string;
+}
+interface FailedFile {
+  filename: string;
+  reason: string;
+}
+interface UploadResponse {
+  uploadBatchId: string;
+  uploaded: UploadedFile[];
+  failed: FailedFile[];
 }
 
 export default function UploadPage() {
-  const [files, setFiles] = useState<FileItem[]>([]);
+  const [fileItems, setFileItems] = useState<FileItem[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isFinished, setIsFinished] = useState(false);
   const router = useRouter();
-
-  const addFile = (file: File) => {
-    if (file.type !== "application/pdf")
-      return alert("Hanya PDF yang didukung.");
-    if (file.size > 10 * 1024 * 1024)
-      return alert("Ukuran file maksimal 10 MB.");
-
-    const item: FileItem = { file, progress: 0, uploading: true };
-    setFiles((prev) => [...prev, item]);
-    simulateUpload(item);
-  };
-
-  const simulateUpload = (fileItem: FileItem) => {
-    const timer = setInterval(() => {
-      setFiles((prev) =>
-        prev.map((f) =>
-          f.file === fileItem.file
-            ? {
-                ...f,
-                progress: f.progress >= 100 ? 100 : f.progress + 10,
-                uploading: f.progress + 10 < 100,
-              }
-            : f
-        )
-      );
-      if (fileItem.progress >= 100) clearInterval(timer);
-    }, 300);
-  };
+  
+  // TAMBAHKAN INI: State baru untuk menyimpan batch ID
+  const [batchId, setBatchId] = useState<string | null>(null);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop: (acceptedFiles) => {
-      if (files.length + acceptedFiles.length > 5) {
+      if (fileItems.length + acceptedFiles.length > 5) {
         alert("Maksimal hanya 5 file PDF.");
         return;
       }
-
-      acceptedFiles.forEach((file) => addFile(file));
+      const newFileItems: FileItem[] = acceptedFiles.map(file => ({
+        file,
+        status: 'pending',
+      }));
+      setFileItems((prev) => [...prev, ...newFileItems]);
+      setIsFinished(false); 
     },
     multiple: true,
     accept: { "application/pdf": [".pdf"] },
   });
+  
+  const handleSaveAndUpload = async () => {
+    if (fileItems.length === 0) {
+      alert("Silakan pilih file terlebih dahulu.");
+      return;
+    }
 
-  const allFinished =
-    files.length > 0 && files.every((f) => f.progress === 100);
+    setIsUploading(true);
+    setIsFinished(false);
+
+    setFileItems(prev => prev.map(item => ({ ...item, status: 'uploading' })));
+
+    const formData = new FormData();
+    fileItems.forEach((item) => {
+      formData.append("documentFiles", item.file);
+    });
+
+    try {
+      const res = await fetch("http://localhost:3000/api/documents/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data: UploadResponse = await res.json();
+
+      if (!res.ok) {
+        throw new Error((data as any).error || "Terjadi kesalahan pada server.");
+      }
+      
+      // TAMBAHKAN INI: Simpan batchId ke dalam state setelah fetch berhasil
+      if (data.uploadBatchId) {
+        setBatchId(data.uploadBatchId);
+      }
+      
+      setFileItems(prev => prev.map(item => {
+        const isSuccess = data.uploaded.some(up => up.filename === item.file.name);
+        if (isSuccess) {
+          return { ...item, status: 'success' };
+        } else {
+          const failedInfo = data.failed.find(f => f.filename === item.file.name);
+          return { ...item, status: 'error', reason: failedInfo?.reason || 'Unknown error' };
+        }
+      }));
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Gagal terhubung ke server.";
+       setFileItems(prev => prev.map(item => ({ ...item, status: 'error', reason: errorMessage })));
+    } finally {
+      setIsUploading(false);
+      setIsFinished(true);
+    }
+  };
+
+  const allFilesHaveStatus = fileItems.length > 0 && fileItems.every(f => f.status === 'success' || f.status === 'error');
+  const canContinue = fileItems.some(f => f.status === 'success');
 
   return (
     <div className="space-y-4">
+      {/* ... sisa JSX tidak berubah ... */}
       <div className="text-sm text-gray-500">
         <span>Beranda</span> /{" "}
         <span className="text-gray-800 font-medium">Upload</span>
@@ -70,8 +120,7 @@ export default function UploadPage() {
         <div className="text-center">
           <h1 className="text-xl font-bold">Upload Dokumen</h1>
           <p className="text-sm text-gray-500 mt-2">
-            Tambahkan dokumen Anda di sini, dan Anda dapat mengunggah maksimal 5
-            file
+            Tambahkan dokumen Anda di sini, dan Anda dapat mengunggah maksimal 5 file.
           </p>
         </div>
 
@@ -91,9 +140,9 @@ export default function UploadPage() {
           <p className="text-sm text-gray-400">PDF | Max 10 MB</p>
         </div>
 
-        {files.length > 0 && (
+        {fileItems.length > 0 && (
           <div className="mt-6 space-y-3">
-            {files.map((f, i) => (
+            {fileItems.map((f, i) => (
               <div
                 key={i}
                 className="border border-blue-950 rounded-lg p-3 bg-white shadow-sm"
@@ -106,37 +155,51 @@ export default function UploadPage() {
                 </div>
                 <div className="mt-2 h-2 bg-gray-200 rounded-full">
                   <div
-                    className="h-2 rounded-full bg-indigo-600 transition-all"
-                    style={{ width: `${f.progress}%` }}
+                    className={`h-2 rounded-full transition-all ${
+                      f.status === 'success' ? 'bg-green-500' :
+                      f.status === 'error' ? 'bg-red-500' :
+                      'bg-indigo-600'
+                    }`}
+                    style={{ width: `${f.status === 'pending' ? 0 : 100}%` }}
                   />
                 </div>
 
                 <div className="mt-1 text-xs flex justify-between text-gray-600">
-                  <span>
-                    {f.uploading
-                      ? "Mengunggah..."
-                      : f.progress === 100
-                      ? "Selesai"
-                      : "Menunggu"}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    {f.uploading && (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    )}
-                    {f.progress}%
+                  <span className={`flex items-center gap-1 ${f.status === 'error' ? 'text-red-600' : ''}`}>
+                     {f.status === 'uploading' && <Loader2 className="h-3 w-3 animate-spin" />}
+                     {f.status === 'success' && <CheckCircle className="h-3 w-3 text-green-600" />}
+                     {f.status === 'error' && <XCircle className="h-3 w-3 text-red-600" />}
+                     {
+                       f.status === 'pending' ? "Menunggu" :
+                       f.status === 'uploading' ? "Mengunggah..." :
+                       f.status === 'success' ? "Selesai" :
+                       `Gagal: ${f.reason}`
+                     }
                   </span>
                 </div>
               </div>
             ))}
           </div>
         )}
-
-        {allFinished && (
+        
+        {!isFinished && fileItems.length > 0 && (
           <button
-            onClick={() => router.push("/staff/upload/draf")}
+            onClick={handleSaveAndUpload}
+            disabled={isUploading}
+            className="mt-6 w-full rounded-lg bg-blue-950 py-3 text-white font-medium hover:bg-blue-800 flex items-center justify-center disabled:bg-gray-400"
+          >
+             {isUploading && <Loader2 className="h-5 w-5 mr-2 animate-spin" />}
+            {isUploading ? "Mengunggah..." : "Unggah Semua"}
+          </button>
+        )}
+
+        {/* MODIFIKASI BAGIAN INI */}
+        {isFinished && canContinue && (
+          <button
+            onClick={() => router.push(`/staff/upload/draf?batchId=${batchId}`)}
             className="mt-6 w-full rounded-lg bg-green-600 py-3 text-white font-medium hover:bg-green-700"
           >
-            Simpan Semua
+            Lanjutkan ke Draf
           </button>
         )}
       </div>

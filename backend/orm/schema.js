@@ -1,4 +1,4 @@
-const { pgTable, serial, varchar, integer, timestamp } = require('drizzle-orm/pg-core');
+const { pgTable, serial, varchar, integer, timestamp, jsonb } = require('drizzle-orm/pg-core');
 
 // Mendefinisikan skema untuk tabel 'documents'
 const documents = pgTable('documents', {
@@ -14,6 +14,9 @@ const documents = pgTable('documents', {
   sizeBytes: integer('size_bytes'),
   status: varchar('status', { length: 50 }).default('draft').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+
+  updatedAt: timestamp('updated_at'),
+  signers: jsonb('signers').default('[]'),
 });
 
 module.exports = {

@@ -1,41 +1,20 @@
-import { ArrowUp, FileText, Plus } from "lucide-react";
+"use client";
+
+import { useEffect, useState, useMemo } from 'react';
+import { ArrowUp, FileText, Plus, Loader2 } from "lucide-react";
 import Link from "next/link";
 import Dokwait from "@/components/staf/Dokument/Dokwait";
 import Doksig from "@/components/staf/Dokument/Doksig";
 
-// --- MOCK DATA ---
-const stats = [
-  {
-    title: "Total Dokumen",
-    value: 45,
-    change: 10,
-    color: "green",
-    chart: [70, 20, 40, 30, 40, 90],
-  },
-  {
-    title: "Ditolak",
-    value: 10,
-    change: 14,
-    color: "red",
-    chart: [50, 40, 30, 20, 40, 50],
-  },
-  {
-    title: "Ditandatangani",
-    value: 5,
-    change: 30,
-    color: "green",
-    chart: [20, 30, 50, 60, 80, 75],
-  },
-  {
-    title: "Diproses",
-    value: 4,
-    change: 30,
-    color: "yellow",
-    chart: [40, 50, 45, 60, 70, 60],
-  },
-];
+// --- Tipe Data ---
+interface Document {
+  id: number;
+  title: string;
+  status: string;
+  createdAt: string;
+}
 
-// --- SUB-COMPONENTS ---
+// --- SUB-KOMPONEN ---
 const StatCard = ({ title, value, change, color, chart }) => (
   <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex-1">
     <div className="flex justify-between items-start">
@@ -76,6 +55,64 @@ const StatCard = ({ title, value, change, color, chart }) => (
 
 // --- MAIN PAGE COMPONENT ---
 export default function StaffDashboard() {
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchAllDocuments = async () => {
+      try {
+        setIsLoading(true);
+        const res = await fetch(`http://localhost:3000/api/documents`);
+        if (!res.ok) {
+          throw new Error('Gagal mengambil data dari server.');
+        }
+        const data: Document[] = await res.json();
+        setDocuments(data);
+      } catch (err: any) {
+        setError(err.message);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchAllDocuments();
+  }, []);
+
+  // Hitung statistik secara dinamis menggunakan useMemo
+  const stats = useMemo(() => {
+    const total = documents.length;
+    const signed = documents.filter(d => d.status === 'signed').length;
+    const draft = documents.filter(d => d.status === 'draft').length;
+    const rejected = documents.filter(d => d.status === 'rejected').length; // Asumsi status 'rejected'
+
+    return [
+      { title: "Total Dokumen", value: total, change: 10, color: "green", chart: [70, 20, 40, 30, 40, 90] },
+      { title: "Ditolak", value: rejected, change: 14, color: "red", chart: [50, 40, 30, 20, 40, 50] },
+      { title: "Ditandatangani", value: signed, change: 30, color: "green", chart: [20, 30, 50, 60, 80, 75] },
+      { title: "Menunggu Diproses", value: draft, change: 30, color: "yellow", chart: [40, 50, 45, 60, 70, 60] },
+    ];
+  }, [documents]);
+
+  const waitingDocuments = useMemo(() => 
+    documents.filter(doc => doc.status === 'draft' || doc.status === 'pending')
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) // Urutkan dari terbaru
+    .slice(0, 5), // Ambil 5 terbaru
+  [documents]);
+
+  const signedDocuments = useMemo(() => 
+    documents.filter(doc => doc.status === 'signed')
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 5),
+  [documents]);
+
+  if (isLoading) {
+    return <div className="flex h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>
+  }
+
+  if (error) {
+    return <div className="text-red-500 text-center p-8">Error: {error}</div>
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -111,9 +148,10 @@ export default function StaffDashboard() {
             Dokumen Terbaru
           </h2>
           <div className="mb-4">
-            <Dokwait />
+             {/* Kirim data yang sudah difilter sebagai props */}
+            <Dokwait documents={waitingDocuments} />
           </div>
-          <Doksig />
+          <Doksig documents={signedDocuments} />
         </div>
       </div>
     </div>

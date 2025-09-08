@@ -16,5 +16,6 @@ COPY . .
 # Expose port yang digunakan oleh aplikasi
 EXPOSE 3000
 
-# Jalankan aplikasi ketika container berjalan
-CMD ["node", "index.js"]
+# Jalankan migrasi terlebih dahulu, lalu jalankan aplikasi
+CMD ["sh", "-c", "node migrate.js && npm start"]
+

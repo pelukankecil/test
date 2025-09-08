@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+        /* --- Konfigurasi Dasar --- */
+    "target": "ESNext", // Menargetkan versi JavaScript modern
+    "module": "NodeNext", // Menggunakan sistem modul ES (import/export)
+    "lib": ["ESNext"], // Menyertakan library standar untuk ESNext
+
+        /* --- Resolusi Modul (Kunci Perbaikan) --- */
+    // Opsi ini memberitahu TypeScript cara menemukan modul di lingkungan Node.js modern.
+    // Ini akan menyelesaikan error "Cannot find module".
+    "moduleResolution": "NodeNext",
+
+    /* --- Interoperabilitas & Kualitas Kode --- */
+    // Memperbaiki masalah impor modul lama (seperti 'path') dan merupakan praktik terbaik.
+    "esModuleInterop": true,
+    "skipLibCheck": true, // Melewatkan pemeriksaan tipe pada file library (.d.ts)
+
+    /* --- Konfigurasi untuk JavaScript --- */
+    "allowJs": true, // Mengizinkan file JavaScript dalam proyek
+    "checkJs": true, // Mengaktifkan pemeriksaan error pada file .js
+    "maxNodeModuleJsDepth": 1, // Membatasi seberapa dalam pemeriksaan masuk ke node_modules
+
+    "strict": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "hono/jsx"
+  },
+
+  "include": ["**/*.js"]
+}

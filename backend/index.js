@@ -1,5 +1,7 @@
 const express = require('express');
 const cors = require('cors');
+const path = require('path'); // Impor modul 'path'
+
 const { ensureStorageDirectories } = require('./utils/helpers');
 
 // Impor file rute kita
@@ -15,6 +17,11 @@ app.use(cors());
 app.use(express.json()); 
 // Mem-parse body dari form (application/x-www-form-urlencoded)
 app.use(express.urlencoded({ extended: true })); 
+
+// TAMBAHKAN BARIS INI
+// Menyajikan file statis dari direktori /storage/documents
+app.use('/documents', express.static(path.join(__dirname, 'storage', 'documents')));
+
 
 // --- Inisialisasi ---
 // Memastikan direktori penyimpanan (`/storage/documents`) siap saat server dimulai
