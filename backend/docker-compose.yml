@@ -1,0 +1,45 @@
+services:
+  app:
+    build: .
+    container_name: express_app
+    ports:
+      - "3000:3000" # <-- KEMBALIKAN KE SEMULA
+    depends_on:
+      db:
+        condition: service_healthy # Tunggu sampai database benar-benar siap
+    environment:
+      - PORT=3000
+      # Tambahkan variabel lingkungan untuk koneksi database
+      - DATABASE_HOST=db
+      - DATABASE_USER=postgres
+      - DATABASE_PASSWORD=password
+      - DATABASE_NAME=mydatabase
+    networks:
+      - app_network
+
+  db:
+    image: postgres:latest
+    container_name: postgres_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: mydatabase
+    ports:
+      - "5432:5432" # Buka port database ke komputer Anda untuk debugging
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s # Mengurangi waktu tunggu awal
+
+networks:
+  app_network:
+    driver: bridge
+
+volumes:
+  db_data:
